@@ -487,6 +487,13 @@ exchanges have no runtime count, duration or causal-chain budget limit. Outgoing
 work retains causal metadata for attribution. Agents use the operating skill’s
 judgment-based guidance when deciding whether and when to reply.
 
+For pending attention, the existing local control loop can recover a missed
+Codex completion from a qualified writer's exact canonical `task_complete`.
+The native projection only locates the bounded record; session, actual turn,
+ordinal and sealed source windows must agree. Completion uses the existing
+actor/epoch/turn comparison and preserves newer turns and uncertain input.
+An old turn's completion does not prove the whole session is currently idle.
+
 Hooks do no network work. Explicit CLI registration alone permits enrollment.
 The native capability report is read-only and recipient/owner scoped. It reports
 idle queue and busy context independently as supported, unsupported, unverified

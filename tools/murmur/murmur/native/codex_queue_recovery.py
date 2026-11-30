@@ -513,10 +513,12 @@ def _file(path):
     return facts.st_dev, facts.st_ino, facts.st_uid, facts.st_mode
 
 
-def _persisted_thread(identity, descriptor, until):
+def _persisted_thread(identity, descriptor, until, *, completion=False):
     """Read this exact thread only, preserving distinct API/SQLite provenance."""
     owner_sha = descriptor['verification']['profile']['owner_sha256']
-    if owner_sha not in _OWNER_SHAS:
+    supported = (context_receipts.context_profile_version(owner_sha) is not None
+                 if completion else owner_sha in _OWNER_SHAS)
+    if not supported:
         raise NativeError('Codex idle recovery requires a qualified Desktop backend profile')
     source = codex.verified_thread_source(identity)
     if source is not None and (not isinstance(source, str) or source not in _ORDINARY_SOURCE):
@@ -568,6 +570,63 @@ def _persisted_thread(identity, descriptor, until):
             'cwd': str(Path(cwd).resolve(strict=True)),
             'database': {'path': str(database), 'identity': list(before)},
             'history': {'path': str(path), 'identity': list(rollout), 'header_sha256': digest}}
+
+
+def verify_turn_completion(identity, turn_key, *, timeout=.5):
+    """Prove one exact task_complete outside hooks; projection only locates it.
+
+    This says nothing about a newer turn or whether the session is now idle.
+    Read sealed header/terminal windows, never the intervening history.
+    """
+    try:
+        until = files.deadline(timeout)
+        if (not isinstance(identity, NativeIdentity) or identity.provider != 'codex'
+                or not isinstance(turn_key, str) or not turn_key.startswith('codex:')):
+            raise NativeError('Native completion requires an exact Codex recipient and turn')
+        turn = validate_session_id('codex', turn_key[6:])
+        descriptor = desktop_wake.verify(identity, timeout=files.remaining(until))
+        thread = _persisted_thread(identity, descriptor, until, completion=True)
+        home = Path(descriptor['domain']['codex_home'])
+        with _read_db(home / 'thread_history_1.sqlite', until) as connection:
+            rows = connection.execute('''SELECT rollout_end_byte_offset,rollout_end_ordinal
+                FROM thread_turns WHERE thread_id=? AND turn_id=? LIMIT 2''',
+                                      (identity.session_id, turn)).fetchall()
+        if len(rows) != 1:
+            raise NativeError('Native completion locator is absent or ambiguous')
+        if rows[0] == (None, None):
+            return {'status': 'pending'}
+        end, ordinal = rows[0]
+        if type(end) is not int or end <= 0 or type(ordinal) is not int or ordinal < 0:
+            raise NativeError('Native completion locator is invalid')
+        path = Path(thread['history']['path'])
+        sha = descriptor['verification']['profile']['owner_sha256']
+        profile = {'sha256': sha, 'version': context_receipts.context_profile_version(sha)}
+        with context_receipts._event_source(path, until) as (fd, facts, windows):
+            if ((facts.st_dev, facts.st_ino) != tuple(thread['history']['identity'][:2])
+                    or end > facts.st_size):
+                raise NativeError('Native completion source changed or its locator exceeds EOF')
+            first = context_receipts._event_header(fd, facts.st_size, until)
+            header, base = context_receipts._header(first, identity, profile, until)
+            start, terminal = context_receipts._event_anchor(fd, end, until)
+            record = context_receipts._decode(terminal[:-1], until)
+            payload = record.get('payload')
+            if (header != thread['history']['header_sha256'] or ordinal <= base
+                    or record.get('type') != 'event_msg' or type(record.get('ordinal')) is not int
+                    or record['ordinal'] != ordinal or not isinstance(payload, dict)
+                    or payload.get('type') != 'task_complete' or payload.get('turn_id') != turn):
+                raise NativeError('Canonical completion does not match its exact native turn/locator')
+            context_receipts._seal_window(windows, 0, first)
+            context_receipts._seal_window(windows, start, terminal)
+            if start:
+                context_receipts._seal_window(windows, start - 1, b'\n')
+            proof = {'actor': identity.actor, 'turn_key': turn_key, 'path': str(path),
+                     'device': facts.st_dev, 'inode': facts.st_ino, 'header_sha256': header,
+                     'byte_start': start, 'byte_end': end, 'ordinal': ordinal,
+                     'terminal_sha256': hashlib.sha256(terminal).hexdigest(), 'owner_sha256': sha}
+        desktop_wake._recheck(descriptor, until)
+        return {'status': 'completed', 'proof': proof}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError, RuntimeError, sqlite3.Error) as error:
+        return {'status': 'unknown', 'reason': str(error)}
 
 
 def prepare_idle_target(identity, *, timeout=3):

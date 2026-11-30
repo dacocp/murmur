@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from murmur import config, daemon, hooks
 from murmur.backend import BackendError
-from murmur.control import HostControl, network_tick
+from murmur.control import HostControl, local_tick, network_tick
 from murmur.coordinator import routing_binding
 from murmur.ledger import Ledger
 from murmur.native import DeliveryResult, HookEvent, NativeIdentity, parse_wake
@@ -77,6 +77,64 @@ class HostControlTests(unittest.TestCase):
                 self.assertEqual(hooks.handle(ledger, "codex", event, {"prompt": message}), {})
         finally:
             ledger.close()
+
+    def test_canonical_completion_recovers_a_missed_stop_before_new_idle_delivery(self):
+        from murmur.coordinator import Coordinator
+        owner = replace(PARENT, evidence={"desktop_wake": {"fixture_owner": "same"}})
+        epoch, turn = routing_binding(owner), "codex:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        self.ledger.start_turn(owner.key, epoch, turn, native_identity=asdict(owner))
+        backend = FakeBackend()
+        backend.add("later-request")
+        Coordinator(self.ledger, backend).sync(owner.key)
+        proof = {"status": "completed", "proof": {"turn_key": turn, "ordinal": 17}}
+        with patch("murmur.native.verify_turn_completion", return_value=proof, create=True) as verify, \
+                patch("murmur.native.owner_process_state", return_value={"status": "alive"}), \
+                patch("murmur.native.prepare_idle_target", side_effect=lambda identity: identity), \
+                patch("murmur.control.Backend", return_value=backend), \
+                patch("murmur.native.deliver", return_value=DeliveryResult("accepted")) as deliver:
+            result = local_tick(self.root, owner.key, None)
+            self.assertIsNone(self.ledger.active_turn(owner.key))
+            self.assertEqual(result["recovery"]["source"], "canonical_task_complete")
+            verify.assert_called_once()
+            self.assertEqual(verify.call_args.args, (owner, turn))
+            network_tick(self.root, owner.key, threading.Event())
+            self.assertEqual(deliver.call_count, 1)
+
+    def test_late_canonical_completion_does_not_clear_a_newer_native_turn(self):
+        from murmur.coordinator import Coordinator
+        owner = replace(PARENT, evidence={"desktop_wake": {"fixture_owner": "same"}})
+        epoch, old = routing_binding(owner), "codex:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        newer = "codex:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb"
+        self.ledger.start_turn(owner.key, epoch, old, native_identity=asdict(owner))
+        backend = FakeBackend()
+        backend.add("later-request")
+        Coordinator(self.ledger, backend).sync(owner.key)
+
+        def proof(*args, **kwargs):
+            self.ledger.start_turn(owner.key, epoch, newer, supersede=True, native_identity=asdict(owner))
+            return {"status": "completed", "proof": {"turn_key": old}}
+
+        with patch("murmur.native.verify_turn_completion", side_effect=proof, create=True), \
+                patch("murmur.native.owner_process_state", return_value={"status": "alive"}):
+            result = local_tick(self.root, owner.key, None)
+        self.assertEqual(self.ledger.active_turn(owner.key)["turn_key"], newer)
+        self.assertIsNone(result["recovery"])
+
+    def test_unverified_completion_keeps_activity_and_pending_attention(self):
+        from murmur.coordinator import Coordinator
+        owner = replace(PARENT, evidence={"desktop_wake": {"fixture_owner": "same"}})
+        epoch, turn = routing_binding(owner), "codex:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa"
+        self.ledger.start_turn(owner.key, epoch, turn, native_identity=asdict(owner))
+        backend = FakeBackend()
+        backend.add("later-request")
+        Coordinator(self.ledger, backend).sync(owner.key)
+        with patch("murmur.native.verify_turn_completion", return_value={"status": "unknown", "reason": "unverified"}), \
+                patch("murmur.native.owner_process_state", return_value={"status": "alive"}):
+            result = local_tick(self.root, owner.key, None)
+        self.assertEqual(self.ledger.active_turn(owner.key)["turn_key"], turn)
+        self.assertEqual(result["completion_error"], "unverified")
+        self.assertIsNone(result["recovery"])
+        self.assertEqual([p["id"] for p in self.ledger.unread_posts(owner.key)], ["later-request"])
 
     def test_pending_handoffs_survive_restart_without_resending_their_cohort(self):
         identities = {identity.key: replace(identity, evidence={"desktop_wake": {

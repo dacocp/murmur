@@ -104,14 +104,26 @@ def local_tick(root, actor, after_token):
                     # exact failure. Warming alone is no delivery outcome.
                     pass
         unknown = coordinator.reconcile_context(actor, attempts=attempts)
-        recovery = None
+        recovery = completion_error = None
+        active = ledger.active_turn(actor)
         if active and active.get("identity"):
             owner = native.NativeIdentity(**active["identity"])
-            evidence = native.owner_process_state(owner)
-            if evidence["status"] == "ended" and ledger.interrupt(actor, active["turn_key"], active["epoch"]):
-                recovery = evidence
+            # Missing Stop must not strand new attention behind stale activity.
+            # Collect bounded canonical evidence outside the write transaction;
+            # exact completion cannot clear a concurrent newer turn or epoch.
+            if ledger._unread(actor, eligible=True, limit=1):
+                terminal = native.verify_turn_completion(owner, active["turn_key"])
+                if terminal["status"] == "completed":
+                    if ledger.complete(actor, active["turn_key"], active["epoch"]):
+                        recovery = {"source": "canonical_task_complete", **terminal}
+                elif terminal["status"] == "unknown":
+                    completion_error = terminal["reason"]
+            if recovery is None:
+                evidence = native.owner_process_state(owner)
+                if evidence["status"] == "ended" and ledger.interrupt(actor, active["turn_key"], active["epoch"]):
+                    recovery = evidence
         return {"token": attempts[-1]["token"] if attempts else after_token,
-                "unknown": unknown, "recovery": recovery}
+                "unknown": unknown, "recovery": recovery, "completion_error": completion_error}
     finally:
         ledger.close()
 
@@ -145,6 +157,10 @@ class HostControl:
                         self.error(actor, "native_receipt", json.dumps(result["unknown"], sort_keys=True), key=receipt_key)
                     else:
                         self.previous_errors.pop(receipt_key, None)
+                    if result.get("completion_error"):
+                        self.error(actor, "native_completion", result["completion_error"])
+                    else:
+                        self.previous_errors.pop((actor, "native_completion"), None)
                     if result["recovery"]:
                         record_error(self.ledger, actor, "native_recovery", json.dumps(result["recovery"], sort_keys=True))
                 else:

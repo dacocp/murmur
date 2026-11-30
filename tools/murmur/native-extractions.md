@@ -75,9 +75,10 @@ The macOS Codex profiles pin these backend bytes:
 | 0.169.0-alpha.11.1 | `3ea20787e106af94573d3d6c19480aed93a1334b0dd32b6b04e2f780ce82cf4b` |
 | 0.169.1 | `f69d8040091fc4997fb37e7f5ada428ec2fd06656b66ff5a72b31e12e0e67c20` |
 | 0.171.0-alpha.13 | `3b6d00deea5fabc50ad34be1872b8e4ead1638d23c68fabb7837edc07f0cf1e0` |
+| 0.171.0-alpha.13.2 | `e1c3d034b7fd295d160d6ab412357f9c54241c8ed7a2a861f4730b8a4dd88ddb` |
 
 Earlier profiles retain their measured creation-header pairs. The exact alpha6
-and 0.167 alpha3.2/alpha4.1, 0.169 alpha11.1/0.169.1 and 0.171 alpha13 writers accept structurally valid historical headers, treating the
+and 0.167 alpha3.2/alpha4.1, 0.169 alpha11.1/0.169.1 and 0.171 alpha13/alpha13.2 writers accept structurally valid historical headers, treating the
 creator version as diagnostic metadata; their schema2 receipts verify a bounded
 new-event window rather than the historical middle. Desktop wake no longer
 uses a release registry. It verifies the observed app identity, process chain,
@@ -306,6 +307,21 @@ return `unknown`. The coordinator
 must compare the evidence with the frozen old target and interrupt only the
 exact old active turn, retaining causal, announcement and read state. This says
 nothing about whether a queued, unadmitted input ran.
+
+With pending attention, the local control loop also checks a qualified Codex
+writer's exact canonical `task_complete` if Stop was missed. `thread_turns`
+supplies only the terminal record's exclusive byte end and ordinal. The verifier
+reads and seals the owned session header and that single bounded record, with
+recipient/actual-turn/ordinal checks; it neither scans the intervening history
+nor uses `root_turn_id` as an alias. It applies the existing exact ledger
+completion comparison outside the native read, preserving a concurrently newer
+turn and every pending/uncertain notification. Missing proof stays visible and
+does not turn elapsed time or a final-looking message into completion. This
+establishes only the old turn's completion; normal queue handling and subsequent
+genuine hooks still determine delivery and current activity.
+Context/terminal parsing support does not qualify original or retained-queue
+recovery. The alpha13.2 writer keeps ordinary idle delivery without the optional
+FD-gated recovery qualification; its retained-input restart path is unqualified.
 
 `format_doorbell` emits one `[wake:TOKEN]`. `deliver` returns `accepted`,
 `rejected` or `uncertain`, with target evidence; it neither admits nor announces
