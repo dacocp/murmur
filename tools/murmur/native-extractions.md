@@ -319,6 +319,9 @@ turn and every pending/uncertain notification. Missing proof stays visible and
 does not turn elapsed time or a final-looking message into completion. This
 establishes only the old turn's completion; normal queue handling and subsequent
 genuine hooks still determine delivery and current activity.
+Context/terminal parsing support does not qualify original or retained-queue
+recovery. The alpha13.2 writer keeps ordinary idle delivery without the optional
+FD-gated recovery qualification; its retained-input restart path is unqualified.
 
 `format_doorbell` emits one `[wake:TOKEN]`. `deliver` returns `accepted`,
 `rejected` or `uncertain`, with target evidence; it neither admits nor announces
