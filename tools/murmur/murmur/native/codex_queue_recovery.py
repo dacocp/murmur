@@ -32,7 +32,6 @@ _OWNER_SHAS = frozenset({
     '3ea20787e106af94573d3d6c19480aed93a1334b0dd32b6b04e2f780ce82cf4b',
     'f69d8040091fc4997fb37e7f5ada428ec2fd06656b66ff5a72b31e12e0e67c20',
     '3b6d00deea5fabc50ad34be1872b8e4ead1638d23c68fabb7837edc07f0cf1e0',
-    'e1c3d034b7fd295d160d6ab412357f9c54241c8ed7a2a861f4730b8a4dd88ddb',
 })
 _KIND = 'codex-idle-handoff-v1'
 _ORDINARY_SOURCE = {'cli': 'cli', 'vscode': 'vscode', 'exec': 'exec', 'appServer': 'mcp'}
@@ -514,10 +513,12 @@ def _file(path):
     return facts.st_dev, facts.st_ino, facts.st_uid, facts.st_mode
 
 
-def _persisted_thread(identity, descriptor, until):
+def _persisted_thread(identity, descriptor, until, *, completion=False):
     """Read this exact thread only, preserving distinct API/SQLite provenance."""
     owner_sha = descriptor['verification']['profile']['owner_sha256']
-    if owner_sha not in _OWNER_SHAS:
+    supported = (context_receipts.context_profile_version(owner_sha) is not None
+                 if completion else owner_sha in _OWNER_SHAS)
+    if not supported:
         raise NativeError('Codex idle recovery requires a qualified Desktop backend profile')
     source = codex.verified_thread_source(identity)
     if source is not None and (not isinstance(source, str) or source not in _ORDINARY_SOURCE):
@@ -584,7 +585,7 @@ def verify_turn_completion(identity, turn_key, *, timeout=.5):
             raise NativeError('Native completion requires an exact Codex recipient and turn')
         turn = validate_session_id('codex', turn_key[6:])
         descriptor = desktop_wake.verify(identity, timeout=files.remaining(until))
-        thread = _persisted_thread(identity, descriptor, until)
+        thread = _persisted_thread(identity, descriptor, until, completion=True)
         home = Path(descriptor['domain']['codex_home'])
         with _read_db(home / 'thread_history_1.sqlite', until) as connection:
             rows = connection.execute('''SELECT rollout_end_byte_offset,rollout_end_ordinal

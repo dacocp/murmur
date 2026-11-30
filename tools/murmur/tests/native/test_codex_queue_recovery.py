@@ -351,6 +351,15 @@ class TerminalCompletionTests(_StoreFixture):
         self.discover.assert_not_called()
         self.current.assert_not_called()
 
+    def test_completion_reader_qualification_does_not_add_idle_recovery_fd_gates(self):
+        with patch.object(recovery.desktop_wake, '_database_files', side_effect=AssertionError('No FD preflight')):
+            self.assertEqual(self.probe()['status'], 'completed')
+            prepared = recovery.prepare_idle_target(self.identity)
+            self.assertNotIn('codex_idle_thread', prepared.evidence)
+            token = 'A' * 32
+            message = 'You have new messages. [wake:' + token + ']'
+            self.assertIsNone(recovery.prepare_idle_handoff(prepared, message, token, state_root=self.root))
+
     def test_projection_without_exact_canonical_terminal_is_not_completion(self):
         original = deepcopy(self.record)
         for change in ({'type': 'response_item'}, {'ordinal': 2},
