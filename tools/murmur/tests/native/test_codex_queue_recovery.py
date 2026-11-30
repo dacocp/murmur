@@ -370,6 +370,18 @@ class TerminalCompletionTests(_StoreFixture):
                                        (end, ordinal))
                 self.assertNotEqual(self.probe()['status'], 'completed')
 
+    def test_running_absent_and_duplicate_locators_have_distinct_evidence_states(self):
+        with sqlite3.connect(self.history) as connection:
+            connection.execute('UPDATE thread_turns SET rollout_end_byte_offset=NULL,rollout_end_ordinal=NULL')
+        self.assertEqual(self.probe()['status'], 'pending')
+        with sqlite3.connect(self.history) as connection:
+            connection.execute('DELETE FROM thread_turns')
+        self.assertEqual(self.probe()['status'], 'unknown')
+        self.write_terminal()
+        with sqlite3.connect(self.history) as connection:
+            connection.execute('INSERT INTO thread_turns SELECT * FROM thread_turns')
+        self.assertEqual(self.probe()['status'], 'unknown')
+
     def test_wrong_header_or_unqualified_writer_does_not_complete(self):
         self.header['payload']['id'] = PARENT
         self.write_terminal()
