@@ -121,6 +121,13 @@ def owner_process_state(identity: NativeIdentity, *, timeout=3) -> dict:
     return {"status": "unknown", "reason": "This provider exposes no verified owner-process epoch"}
 
 
+def verify_turn_completion(identity, turn_key, *, timeout=.5):
+    if identity.provider != 'codex' or identity.evidence.get('desktop_wake') is None:
+        return {'status': 'unsupported'}
+    from .codex_queue_recovery import verify_turn_completion as verify
+    return verify(identity, turn_key, timeout=timeout)
+
+
 def deliver(identity: NativeIdentity, message: str, *, timeout=5) -> DeliveryResult:
     try:
         token = parse_wake(message)

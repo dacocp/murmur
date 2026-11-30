@@ -25,6 +25,7 @@ SHA_0167_ALPHA4 = '7cb8700a47be3c81bb3c5efbf2d2adc716ce3db4806e9dc992f2925f78b2b
 SHA_0169 = '3ea20787e106af94573d3d6c19480aed93a1334b0dd32b6b04e2f780ce82cf4b'
 SHA_0169_STABLE = 'f69d8040091fc4997fb37e7f5ada428ec2fd06656b66ff5a72b31e12e0e67c20'
 SHA_0171 = '3b6d00deea5fabc50ad34be1872b8e4ead1638d23c68fabb7837edc07f0cf1e0'
+SHA_0171_PATCH = 'e1c3d034b7fd295d160d6ab412357f9c54241c8ed7a2a861f4730b8a4dd88ddb'
 
 
 class _StoreFixture(unittest.TestCase):
@@ -305,6 +306,125 @@ class IdlePreparationTests(_StoreFixture):
             recovery._persisted_thread(successor, descriptor, recovery.files.deadline(3))
         self.assertEqual(self.identity, original)
         self.current.assert_not_called()
+
+
+class TerminalCompletionTests(_StoreFixture):
+    owner_sha = SHA_0171_PATCH
+    turn = '33333333-3333-4333-8333-333333333333'
+
+    def setUp(self):
+        super().setUp()
+        self.history = self.home / 'thread_history_1.sqlite'
+        with sqlite3.connect(self.history) as connection:
+            connection.execute('''CREATE TABLE thread_turns(thread_id TEXT,turn_id TEXT,
+                rollout_end_byte_offset INTEGER,rollout_end_ordinal INTEGER)''')
+        self.record = {'type': 'event_msg', 'ordinal': 1, 'payload': {
+            'type': 'task_complete', 'turn_id': self.turn, 'root_turn_id': PARENT,
+            'last_agent_message': 'Opaque text is not evidence or returned metadata.'}}
+        self.write_terminal()
+
+    def write_terminal(self, *, prefix=None):
+        self.write_header()
+        with self.rollout.open('r+b') as stream:
+            stream.seek(0, 2)
+            if prefix is not None:
+                stream.seek(prefix)
+                stream.write(b'\n')
+            self.start = stream.tell()
+            stream.write(json.dumps(self.record).encode() + b'\n')
+            self.end = stream.tell()
+        with sqlite3.connect(self.history) as connection:
+            connection.execute('DELETE FROM thread_turns')
+            connection.execute('INSERT INTO thread_turns VALUES(?,?,?,?)',
+                               (SESSION, self.turn, self.end, 1))
+
+    def probe(self, turn=None):
+        return recovery.verify_turn_completion(self.identity, 'codex:' + (turn or self.turn))
+
+    def test_exact_actual_turn_completion_ignores_distinct_root_alias_and_body(self):
+        result = self.probe()
+        self.assertEqual(result['status'], 'completed', result)
+        self.assertEqual((result['proof']['byte_start'], result['proof']['byte_end']), (self.start, self.end))
+        self.assertEqual(result['proof']['turn_key'], 'codex:' + self.turn)
+        self.assertNotIn('Opaque text', json.dumps(result))
+        self.assertNotEqual(self.probe(PARENT)['status'], 'completed')
+        self.discover.assert_not_called()
+        self.current.assert_not_called()
+
+    def test_projection_without_exact_canonical_terminal_is_not_completion(self):
+        original = deepcopy(self.record)
+        for change in ({'type': 'response_item'}, {'ordinal': 2},
+                       {'payload': {'type': 'task_started', 'turn_id': self.turn}},
+                       {'payload': {'type': 'task_complete', 'turn_id': PARENT}}):
+            with self.subTest(change=change):
+                self.record = {**original, **change}
+                self.write_terminal()
+                self.assertEqual(self.probe()['status'], 'unknown')
+
+    def test_invalid_missing_or_partial_projection_locator_does_not_complete(self):
+        for end, ordinal in ((None, None), (self.end - 1, 1), (self.end + 1, 1),
+                             (self.end, 2), (-1, 1), (self.end, None)):
+            with self.subTest(end=end, ordinal=ordinal):
+                with sqlite3.connect(self.history) as connection:
+                    connection.execute('UPDATE thread_turns SET rollout_end_byte_offset=?,rollout_end_ordinal=?',
+                                       (end, ordinal))
+                self.assertNotEqual(self.probe()['status'], 'completed')
+
+    def test_wrong_header_or_unqualified_writer_does_not_complete(self):
+        self.header['payload']['id'] = PARENT
+        self.write_terminal()
+        self.assertEqual(self.probe()['status'], 'unknown')
+        self.header['payload']['id'] = SESSION
+        self.write_terminal()
+        self.verify.return_value['verification']['profile']['owner_sha256'] = 'f' * 64
+        self.assertEqual(self.probe()['status'], 'unknown')
+
+    def test_large_prefix_and_concurrent_append_use_only_bounded_sealed_windows(self):
+        self.write_terminal(prefix=300 * 1024 * 1024)
+        original_anchor = recovery.context_receipts._event_anchor
+        original_pread = os.pread
+        read_lengths = []
+
+        def read(fd, length, offset):
+            read_lengths.append(length)
+            return original_pread(fd, length, offset)
+
+        def append(*args):
+            result = original_anchor(*args)
+            with self.rollout.open('ab') as stream:
+                stream.write(b'{"type":"event_msg","ordinal":2,"payload":{"type":"task_started"}}\n')
+            return result
+
+        with patch.object(recovery.context_receipts, '_event_anchor', side_effect=append), \
+                patch.object(os, 'pread', side_effect=read):
+            result = self.probe()
+        self.assertEqual(result['status'], 'completed', result)
+        self.assertEqual(result['proof']['byte_end'], self.end)
+        self.assertLess(sum(read_lengths), 1024 * 1024)
+
+    def test_source_replacement_and_in_place_terminal_mutation_fail_closed(self):
+        original_source = recovery.context_receipts._event_source
+
+        def replace_file(path, until):
+            contents = path.read_bytes()
+            path.rename(path.with_suffix('.old'))
+            path.write_bytes(contents)
+            return original_source(path, until)
+
+        with patch.object(recovery.context_receipts, '_event_source', side_effect=replace_file):
+            self.assertEqual(self.probe()['status'], 'unknown')
+        self.write_terminal()
+        original_anchor = recovery.context_receipts._event_anchor
+
+        def mutate(*args):
+            result = original_anchor(*args)
+            with self.rollout.open('r+b') as stream:
+                stream.seek(self.start)
+                stream.write(b' ')
+            return result
+
+        with patch.object(recovery.context_receipts, '_event_anchor', side_effect=mutate):
+            self.assertEqual(self.probe()['status'], 'unknown')
 
 
 class RetainedQueueTests(_StoreFixture):
