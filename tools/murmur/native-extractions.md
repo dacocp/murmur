@@ -76,6 +76,7 @@ The macOS Codex profiles pin these backend bytes:
 | 0.169.1 | `f69d8040091fc4997fb37e7f5ada428ec2fd06656b66ff5a72b31e12e0e67c20` |
 | 0.171.0-alpha.13 | `3b6d00deea5fabc50ad34be1872b8e4ead1638d23c68fabb7837edc07f0cf1e0` |
 | 0.171.0-alpha.13.2 | `e1c3d034b7fd295d160d6ab412357f9c54241c8ed7a2a861f4730b8a4dd88ddb` |
+| 0.174.0-alpha.17 | `fc619f029971ada5ad68194b4fef0155f84d08d24378d8e07fde30ebf240ca30` |
 
 Earlier profiles retain their measured creation-header pairs. The exact alpha6
 and 0.167 alpha3.2/alpha4.1, 0.169 alpha11.1/0.169.1 and 0.171 alpha13/alpha13.2 writers accept structurally valid historical headers, treating the
@@ -93,6 +94,12 @@ optional restart qualification. Retained-input recovery
 still requires the exact original Desktop profile; a new engine or changed
 protected runtime never retroactively qualifies an old handoff. Capture,
 admission, unloaded wake and restart require their separate native evidence.
+Successor discovery accepts the exact legacy app-tools directory and its
+current-UID sibling (`/tmp/codex-app-tools-UID`). Neither directory must exist
+when the other supplies the single verified socket. Other UID roots are excluded;
+ownership, safe modes, unique address and kernel-peer checks still apply.
+The 0.174 writer uses the existing bounded event reader; its original/retained
+queue recovery remains unqualified, independently of context receipts.
 
 ## Claude Desktop peer route
 
@@ -104,8 +111,9 @@ The macOS Desktop peer profiles pin these engine bytes:
 | 2.1.309 | `40fa5522dc98b3b85d7122c1159b900891107ef6c198e3c8d0fd222586c13e31` |
 | 2.1.317 | `577c8ac6411ef57dd741e3c491e89f57ff6f42bb835a5ac5d4f496c29f14c5d5` |
 | 2.1.321 | `3951931458c81fd08404e7f9dcc31cdf94e182e4326dda3ad0dabd3fd917661a` |
+| 2.1.335 | `ae8a944434afd6ea0ed0f411ba2d1302abf3a866fa5df270984b07a5a49627c5` |
 
-The 2.1.321 profile covers ordinary and exact wrapped peer packets. Its parallel
+The 2.1.321 and 2.1.335 profiles cover ordinary and exact wrapped peer packets. Their parallel
 tool-result and precomputed-compaction bridges remain unqualified; the measured
 2.1.309/2.1.317 bridge checks do not apply to a new engine automatically.
 

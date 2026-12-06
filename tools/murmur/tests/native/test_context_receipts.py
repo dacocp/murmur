@@ -27,6 +27,7 @@ SHA_0167_ALPHA4 = "7cb8700a47be3c81bb3c5efbf2d2adc716ce3db4806e9dc992f2925f78b2b
 SHA_0169 = "3ea20787e106af94573d3d6c19480aed93a1334b0dd32b6b04e2f780ce82cf4b"
 SHA_0169_STABLE = "f69d8040091fc4997fb37e7f5ada428ec2fd06656b66ff5a72b31e12e0e67c20"
 SHA_0171 = "3b6d00deea5fabc50ad34be1872b8e4ead1638d23c68fabb7837edc07f0cf1e0"
+SHA_0174 = "fc619f029971ada5ad68194b4fef0155f84d08d24378d8e07fde30ebf240ca30"
 
 
 def stored_schema1_capture(captured, profile):
@@ -364,7 +365,9 @@ class ContextReceiptTests(unittest.TestCase):
                                        (SHA_0169_STABLE, "0.169.1", "0.169.1"),
                                        (SHA_0169_STABLE, "0.169.1", "0.164.0-alpha.11.1"),
                                        (SHA_0171, "0.171.0-alpha.13", "0.171.0-alpha.13"),
-                                       (SHA_0171, "0.171.0-alpha.13", "0.167.0-alpha.3.2")):
+                                       (SHA_0171, "0.171.0-alpha.13", "0.167.0-alpha.3.2"),
+                                       (SHA_0174, "0.174.0-alpha.17", "0.174.0-alpha.17"),
+                                       (SHA_0174, "0.174.0-alpha.17", "0.167.0-alpha.3.2")):
             self.profile.update(version=version, sha256=sha)
             for provenance in ("valid", None, {"type": "harness", "hook": False},
                                {"type": "harness", "hook": 1},
@@ -415,7 +418,8 @@ class ContextReceiptTests(unittest.TestCase):
                                      (SHA_LINUX_0164, "0.164.0", "0.163.0-alpha.10.2"),
                                      (SHA_LINUX_0164, "0.163.0-alpha.10.2", "0.163.0-alpha.10.2"),
                                      (SHA_ALPHA11, "0.164.0", "0.164.0"),
-                                     (SHA_ALPHA11, "0.164.0-alpha.11.1", "0.163.0-alpha.10.2")):
+                                     (SHA_ALPHA11, "0.164.0-alpha.11.1", "0.163.0-alpha.10.2"),
+                                     (SHA_0174, "0.171.0-alpha.13.2", "0.174.0-alpha.17")):
             self.profile.update(sha256=sha, version=version)
             self.reset_stream(header={"cli_version": header})
             with self.subTest(sha=sha, version=version, header=header), self.assertRaises(NativeError):

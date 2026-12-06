@@ -251,7 +251,7 @@ class PeerReceiptTests(unittest.TestCase):
         stop, later, prompt = self.wrapped_prompt_after_stop()
         self.append(stop, later)
         result = self.verify()
-        if self.version not in {"2.1.309", "2.1.317", "2.1.321"}:
+        if self.version not in {"2.1.309", "2.1.317", "2.1.321", "2.1.335"}:
             self.assertEqual(result["status"], "unknown", result)
             return
         self.assertEqual(result["status"], "accepted", result)
@@ -1115,9 +1115,17 @@ class CurrentPeerReceiptTests(PeerReceiptTests):
                 self.assertIn("capture", result["reason"])
 
 
+class Desktop335PeerReceiptTests(CurrentPeerReceiptTests):
+    version = "2.1.335"
+    build = "b86f1352acdc"
+    sha256 = "ae8a944434afd6ea0ed0f411ba2d1302abf3a866fa5df270984b07a5a49627c5"
+    other_version = "2.1.321"
+    other_sha256 = CURRENT_SHA256
+
+
 class HookDiscoveryTests(unittest.TestCase):
     def test_genuine_desktop_hook_captures_only_bounded_lexical_history_facts(self):
-        for version in (VERSION, "2.1.309", "2.1.317", "2.1.321"):
+        for version in (VERSION, "2.1.309", "2.1.317", "2.1.321", "2.1.335"):
             with self.subTest(version=version):
                 with tempfile.TemporaryDirectory() as directory:
                     home = Path(directory).resolve()
