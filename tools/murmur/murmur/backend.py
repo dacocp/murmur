@@ -26,12 +26,13 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 
 
 class Backend:
-    def __init__(self, url, token, timeout=15):
+    def __init__(self, url, token, timeout=15, *, health_timeout=2):
         self.url = url.rstrip("/")
         if not self.url.endswith("/plugins/murmur/v1"):
             self.url += "/plugins/murmur/v1"
         self.token = token
         self.timeout = timeout
+        self.health_timeout = health_timeout
 
     def request(self, method, path, payload=None, **query):
         url = self.url + path
@@ -44,7 +45,7 @@ class Backend:
         })
         request_timeout = self.timeout
         if method == "GET" and path == "/health":
-            request_timeout = min(request_timeout, 2)
+            request_timeout = min(request_timeout, self.health_timeout)
         try:
             with urllib.request.urlopen(request, timeout=request_timeout) as response:
                 return json.load(response)
@@ -57,7 +58,7 @@ class Backend:
                                uncertain=method != "GET" and
                                (error.code >= 500 or (error.code == 409 and "uncertain" in message))) from error
         except (OSError, ValueError, urllib.error.URLError) as error:
-            raise BackendError(str(error), uncertain=method != "GET") from error
+            raise BackendError(f"{method} {path}: {error}", uncertain=method != "GET") from error
 
     def register(self, actor, name, parent=None, *, mode, username_prefix=None,
                  enrollment_id=None, lineage=None):

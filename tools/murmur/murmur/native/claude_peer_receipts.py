@@ -33,6 +33,8 @@ _PROFILES = {
                 "sha256": "577c8ac6411ef57dd741e3c491e89f57ff6f42bb835a5ac5d4f496c29f14c5d5"},
     "2.1.321": {"build": "e6736b2d954d",
                 "sha256": "3951931458c81fd08404e7f9dcc31cdf94e182e4326dda3ad0dabd3fd917661a"},
+    "2.1.335": {"build": "b86f1352acdc",
+                "sha256": "ae8a944434afd6ea0ed0f411ba2d1302abf3a866fa5df270984b07a5a49627c5"},
 }
 _CONVERSATION = {"user", "assistant", "attachment", "system", "progress"}
 _ENGINE_HASH_CACHE = None
@@ -545,7 +547,7 @@ def _packet(node, text, emission, version):
     elif node.get("type") == "user":
         packet = node
         content = node.get("message", {}).get("content")
-        exact_body = (content == text or version in {"2.1.309", "2.1.317", "2.1.321"} and
+        exact_body = (content == text or version in {"2.1.309", "2.1.317", "2.1.321", "2.1.335"} and
                       content == _PEER_PROMPT_PREFIX_309 + text + _PEER_PROMPT_SUFFIX_309)
         if (node.get("message", {}).get("role") != "user" or not exact_body
                 or node.get("isMeta") is not True or node.get("promptSource") != "system"):

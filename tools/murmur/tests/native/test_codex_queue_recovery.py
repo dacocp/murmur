@@ -352,13 +352,16 @@ class TerminalCompletionTests(_StoreFixture):
         self.current.assert_not_called()
 
     def test_completion_reader_qualification_does_not_add_idle_recovery_fd_gates(self):
-        with patch.object(recovery.desktop_wake, '_database_files', side_effect=AssertionError('No FD preflight')):
-            self.assertEqual(self.probe()['status'], 'completed')
-            prepared = recovery.prepare_idle_target(self.identity)
-            self.assertNotIn('codex_idle_thread', prepared.evidence)
-            token = 'A' * 32
-            message = 'You have new messages. [wake:' + token + ']'
-            self.assertIsNone(recovery.prepare_idle_handoff(prepared, message, token, state_root=self.root))
+        for sha in (SHA_0171_PATCH, 'fc619f029971ada5ad68194b4fef0155f84d08d24378d8e07fde30ebf240ca30'):
+            with self.subTest(sha=sha), patch.object(recovery.desktop_wake, '_database_files',
+                                                   side_effect=AssertionError('No FD preflight')):
+                self.verify.return_value['verification']['profile']['owner_sha256'] = sha
+                self.assertEqual(self.probe()['status'], 'completed')
+                prepared = recovery.prepare_idle_target(self.identity)
+                self.assertNotIn('codex_idle_thread', prepared.evidence)
+                token = 'A' * 32
+                message = 'You have new messages. [wake:' + token + ']'
+                self.assertIsNone(recovery.prepare_idle_handoff(prepared, message, token, state_root=self.root))
 
     def test_projection_without_exact_canonical_terminal_is_not_completion(self):
         original = deepcopy(self.record)

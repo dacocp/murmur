@@ -42,6 +42,7 @@ _PROFILES = {
     "f69d8040091fc4997fb37e7f5ada428ec2fd06656b66ff5a72b31e12e0e67c20": "0.169.1",
     "3b6d00deea5fabc50ad34be1872b8e4ead1638d23c68fabb7837edc07f0cf1e0": "0.171.0-alpha.13",
     "e1c3d034b7fd295d160d6ab412357f9c54241c8ed7a2a861f4730b8a4dd88ddb": "0.171.0-alpha.13.2",
+    "fc619f029971ada5ad68194b4fef0155f84d08d24378d8e07fde30ebf240ca30": "0.174.0-alpha.17",
 }
 # Qualified event writers check the historical header's schema; its creator
 # label is diagnostic metadata, not the identity of the current append owner.
@@ -53,6 +54,7 @@ _STRUCTURAL_EVENT_PROFILES = frozenset({
     "f69d8040091fc4997fb37e7f5ada428ec2fd06656b66ff5a72b31e12e0e67c20",
     "3b6d00deea5fabc50ad34be1872b8e4ead1638d23c68fabb7837edc07f0cf1e0",
     "e1c3d034b7fd295d160d6ab412357f9c54241c8ed7a2a861f4730b8a4dd88ddb",
+    "fc619f029971ada5ad68194b4fef0155f84d08d24378d8e07fde30ebf240ca30",
 })
 # Earlier writer profiles retain their exercised append-owner/header pairs.
 _CREATION_HEADER_COMPATIBILITY = {

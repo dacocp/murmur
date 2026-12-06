@@ -179,13 +179,17 @@ def discover_successor(identity, *, timeout=3):
         if app['executable'] not in expected['app'] or len(eligible) != 1:
             raise NativeError("Desktop successor eligible backend/startup domain is absent or ambiguous")
         owner, helper = eligible[0]
-        pipe_root = Path(_TOOLS_DIRECTORY).resolve(strict=True)
+        # Recent Desktop releases scope app-tools sockets to the current UID.
+        # Either exact root may be absent; every candidate still passes the
+        # ownership, mode and kernel-peer checks below.
+        pipe_roots = {Path(root).resolve() for root in
+                      (_TOOLS_DIRECTORY, f"{_TOOLS_DIRECTORY}-{os.getuid()}")}
         sockets = []
         for line in _listing(["/usr/sbin/lsof", "-nP", "-a", "-p", str(app["pid"]), "-U", "-Fn"], until):
             if not line.startswith("n/"):
                 continue
             path = Path(line[1:])
-            if path.parent.resolve() != pipe_root or path.suffix != ".sock":
+            if path.parent.resolve() not in pipe_roots or path.suffix != ".sock":
                 continue
             validate_session_id("codex", path.stem)
             candidate = _socket(path)

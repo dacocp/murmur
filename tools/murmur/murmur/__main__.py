@@ -298,7 +298,9 @@ def main(argv=None):
             emit(ledger.acknowledge_notices(actor, [args.token])[0])
             return
         settings = config.load()
-        coordinator = Coordinator(ledger, Backend(settings["url"], settings["token"]))
+        # A posting preflight is part of the send, not a quick health probe.
+        options = {"health_timeout": 15} if args.command in {"send", "reply"} else {}
+        coordinator = Coordinator(ledger, Backend(settings["url"], settings["token"], **options))
         from . import native
         identity = native.current_identity()
         actor = actor_key(identity)

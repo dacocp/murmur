@@ -236,6 +236,45 @@ class DesktopWakeTests(DesktopWakeFixture):
         self.assertEqual(value['verification']['profile'], self.profiles[-1])
         self.assertFalse(any(command.args[0][0] == '/usr/bin/open' for command in self.run.call_args_list))
 
+    def test_successor_current_uid_socket_works_without_legacy_directory(self):
+        identity = self.successor_fixture()
+        current = Path(str(self.successor_pipe_root) + '-' + str(os.getuid()))
+        current.mkdir(mode=0o700)
+        self.successor_pipe = self.successor_pipe.rename(current / self.successor_pipe.name)
+        self.successor_pipe_root.rmdir()
+        # lsof may report the same listening address through multiple FDs.
+        self.app_sockets = f'n{self.successor_pipe}\nn{self.successor_pipe}'
+        successor = desktop_wake.discover_successor(identity)
+        self.assertEqual(successor.evidence['desktop_wake']['pipe']['path'], str(self.successor_pipe))
+        self.assertEqual(successor.target, identity.target)
+        self.assertEqual(successor.session_id, identity.session_id)
+        self.peer_check.assert_called()
+        current.chmod(0o777)
+        with self.assertRaisesRegex(NativeError, 'ownership or mode is unsafe'):
+            desktop_wake.discover_successor(identity)
+
+    def test_successor_ignores_foreign_uid_and_near_prefix_socket_roots(self):
+        identity = self.successor_fixture()
+        for suffix in (str(os.getuid() + 1), str(os.getuid()) + '-extra', 'extra'):
+            with self.subTest(suffix=suffix):
+                root = Path(str(self.successor_pipe_root) + '-' + suffix)
+                self.app_sockets = 'n' + str(root / self.successor_pipe.name)
+                with self.assertRaisesRegex(NativeError, 'socket is absent or ambiguous'):
+                    desktop_wake.discover_successor(identity)
+
+    def test_successor_distinct_legacy_and_uid_sockets_remain_ambiguous(self):
+        identity = self.successor_fixture()
+        current = Path(str(self.successor_pipe_root) + '-' + str(os.getuid()))
+        current.mkdir(mode=0o700)
+        other = current / (str(uuid.uuid4()) + '.sock')
+        listener = socket.socket(socket.AF_UNIX)
+        self.addCleanup(listener.close)
+        listener.bind(str(other))
+        other.chmod(0o600)
+        self.app_sockets += '\nn' + str(other)
+        with self.assertRaisesRegex(NativeError, 'socket is absent or ambiguous'):
+            desktop_wake.discover_successor(identity)
+
     def test_closed_history_exception_keeps_queue_and_state_fd_ownership_required(self):
         self.successor_fixture()
         for missing in self.database_paths[:2]:
