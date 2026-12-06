@@ -325,6 +325,20 @@ class AgentExperienceTests(unittest.TestCase):
         self.assertFalse(result["enrollment"]["parent"]["authorized_locally"])
         self.assertIn("server account not provisioned", result["routes"]["idle_queue"]["blocked_by"])
 
+    def test_posting_health_deadline_and_network_error_keep_dispatch_semantics(self):
+        for total, expected in ((15, 15), (3, 3)):
+            backend = Backend("http://fixture.invalid", "secret-token", timeout=total, health_timeout=15)
+            with patch("urllib.request.urlopen", return_value=io.BytesIO(b'{}')) as request:
+                backend.request("GET", "/health")
+                self.assertEqual(request.call_args.kwargs["timeout"], expected)
+        for method, path, uncertain in (("GET", "/health", False), ("POST", "/posts", True)):
+            with self.subTest(method=method), patch("urllib.request.urlopen", side_effect=TimeoutError("read timed out")):
+                with self.assertRaises(BackendError) as raised:
+                    backend.request(method, path)
+                self.assertEqual(str(raised.exception), f"{method} {path}: read timed out")
+                self.assertEqual(raised.exception.uncertain, uncertain)
+                self.assertNotIn("secret-token", str(raised.exception))
+
     def test_health_probe_is_bounded_and_registration_forwards_verified_edges(self):
         backend = Backend("http://fixture.invalid", "fixture", timeout=15)
         with patch("urllib.request.urlopen", side_effect=lambda *_args, **_kwargs: io.BytesIO(b'{"version":"fixture"}')) as request:
