@@ -26,6 +26,7 @@ SHA_0169 = '3ea20787e106af94573d3d6c19480aed93a1334b0dd32b6b04e2f780ce82cf4b'
 SHA_0169_STABLE = 'f69d8040091fc4997fb37e7f5ada428ec2fd06656b66ff5a72b31e12e0e67c20'
 SHA_0171 = '3b6d00deea5fabc50ad34be1872b8e4ead1638d23c68fabb7837edc07f0cf1e0'
 SHA_0171_PATCH = 'e1c3d034b7fd295d160d6ab412357f9c54241c8ed7a2a861f4730b8a4dd88ddb'
+SHA_0179 = '226621cc5defa64283db7e38f9dca4ce3a83fc0502101b30a6f17a95eef19991'
 
 
 class _StoreFixture(unittest.TestCase):
@@ -352,7 +353,7 @@ class TerminalCompletionTests(_StoreFixture):
         self.current.assert_not_called()
 
     def test_completion_reader_qualification_does_not_add_idle_recovery_fd_gates(self):
-        for sha in (SHA_0171_PATCH, 'fc619f029971ada5ad68194b4fef0155f84d08d24378d8e07fde30ebf240ca30'):
+        for sha in (SHA_0171_PATCH, 'fc619f029971ada5ad68194b4fef0155f84d08d24378d8e07fde30ebf240ca30', SHA_0179):
             with self.subTest(sha=sha), patch.object(recovery.desktop_wake, '_database_files',
                                                    side_effect=AssertionError('No FD preflight')):
                 self.verify.return_value['verification']['profile']['owner_sha256'] = sha
