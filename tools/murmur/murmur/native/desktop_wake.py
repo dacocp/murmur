@@ -32,6 +32,8 @@ _KIND = "codex-desktop-deep-link-v1"
 _OWNER_RELATIVE_PATH = "Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
 _CONFIG_OVERRIDES = {
     "features.code_mode_host=true",
+    "features.statsig_gates=true",
+    "features.secret_auth_storage=true",
     "plugins.codex-app-tools@openai-bundled.mcp_servers.codex_app.enabled=true",
     "plugins.codex-app-tools@openai-bundled.mcp_servers.codex_app.enabled=false",
     'plugins."codex-app-tools@openai-bundled".mcp_servers.codex_app.enabled=true',
@@ -393,9 +395,10 @@ def capture(env=None, *, timeout=.5):
 def _descriptor(value):
     if (not isinstance(value, dict) or type(value.get("schema")) is not int or value["schema"] != 1
             or value.get("kind") != _KIND
-            or not isinstance(value.get("domain"), dict) or value["domain"].get("supported") is not True
-            or value.get("startup_supported") is not True):
+            or not isinstance(value.get("domain"), dict) or value["domain"].get("supported") is not True):
         raise NativeError("Desktop wake requires a supported captured local Desktop domain")
+    if value.get("startup_supported") is not True:
+        raise NativeError("Desktop wake requires a supported captured local Desktop startup profile")
     bundle = _absolute(value["app_bundle"])
     names = ("app", "helper", "owner") if "helper" in value else ("app", "owner")
     for key in names:

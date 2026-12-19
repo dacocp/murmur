@@ -455,7 +455,7 @@ class DesktopWakeTests(DesktopWakeFixture):
             with self.subTest(name=name):
                 descriptor = desktop_wake.capture({**self.env, name: str(self.root / "other")})
                 self.assertFalse(descriptor["domain"]["supported"])
-                with self.assertRaises(NativeError):
+                with self.assertRaisesRegex(NativeError, "supported captured local Desktop domain"):
                     desktop_wake.verify(self.identity(descriptor))
         self.run.assert_not_called()
 
@@ -469,7 +469,8 @@ class DesktopWakeTests(DesktopWakeFixture):
             with self.subTest(pid=pid):
                 descriptor = desktop_wake.capture(self.env)
                 self.assertFalse(descriptor["startup_supported"])
-                with self.assertRaises(NativeError):
+                self.assertTrue(descriptor["domain"]["supported"])
+                with self.assertRaisesRegex(NativeError, "supported captured local Desktop startup profile"):
                     desktop_wake.verify(self.identity(descriptor))
 
     def test_verification_returns_separate_proof_without_changing_target_epoch_or_capture(self):
@@ -955,6 +956,43 @@ class DesktopHelperWakeTests(DesktopWakeFixture):
                     else:
                         with self.assertRaises(NativeError):
                             desktop_wake.verify(self.identity(captured))
+
+    def test_measured_local_feature_overrides_keep_helper_wake_route(self):
+        executable, base = self.commands[201]
+        self.commands[201] = (executable, base + (
+            "-c", "features.statsig_gates=true", "--config", "features.secret_auth_storage=true",
+        ) + self.launch_cwd_suffix())
+        captured = desktop_wake.capture(self.env)
+        self.assertTrue(captured["domain"]["supported"])
+        self.assertTrue(captured["startup_supported"])
+        verified = desktop_wake.verify(self.identity(captured))
+        self.assertEqual(verified["verification"]["profile"], self.profile)
+        self.assertEqual((captured["owner"]["pid"], captured["helper"]["pid"], captured["app"]["pid"]),
+                         (201, 251, 301))
+        self.assertEqual(desktop_wake.wake(SESSION, verified).status, "accepted")
+        self.assertEqual(self.run.call_args.args[0], ["/usr/bin/open", "-g", "-a", str(self.bundle),
+                                                    "codex://threads/wake/" + SESSION])
+
+    def test_local_feature_overrides_reject_unmeasured_values_or_keys(self):
+        executable, base = self.commands[201]
+        overrides = ("features.statsig_gates=true", "features.secret_auth_storage=true")
+        variants = [(index, key + "=" + value)
+                    for index, key in enumerate(("features.statsig_gates", "features.secret_auth_storage"))
+                    for value in ("false", '"true"', "1", "")]
+        variants.append((0, "features.unmeasured=true"))
+        for index, override in variants:
+            changed = list(overrides)
+            changed[index] = override
+            self.commands[201] = (executable, base + (
+                "-c", changed[0], "-c", changed[1],
+            ) + self.launch_cwd_suffix())
+            with self.subTest(override=override):
+                captured = desktop_wake.capture(self.env)
+                self.assertTrue(captured["domain"]["supported"])
+                self.assertFalse(captured["startup_supported"])
+                with self.assertRaisesRegex(NativeError, "supported captured local Desktop startup profile"):
+                    desktop_wake.verify(self.identity(captured))
+        self.run.assert_not_called()
 
     def test_partial_reordered_or_modified_launch_cwd_suffixes_stay_unsupported(self):
         executable, base = self.commands[201]

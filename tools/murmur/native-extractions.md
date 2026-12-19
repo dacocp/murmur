@@ -77,6 +77,7 @@ The macOS Codex profiles pin these backend bytes:
 | 0.171.0-alpha.13 | `3b6d00deea5fabc50ad34be1872b8e4ead1638d23c68fabb7837edc07f0cf1e0` |
 | 0.171.0-alpha.13.2 | `e1c3d034b7fd295d160d6ab412357f9c54241c8ed7a2a861f4730b8a4dd88ddb` |
 | 0.174.0-alpha.17 | `fc619f029971ada5ad68194b4fef0155f84d08d24378d8e07fde30ebf240ca30` |
+| 0.179.0-alpha.5.1 | `226621cc5defa64283db7e38f9dca4ce3a83fc0502101b30a6f17a95eef19991` |
 
 Earlier profiles retain their measured creation-header pairs. The exact alpha6
 and 0.167 alpha3.2/alpha4.1, 0.169 alpha11.1/0.169.1 and 0.171 alpha13/alpha13.2 writers accept structurally valid historical headers, treating the
@@ -88,6 +89,15 @@ file generations. Build labels and file hashes are frozen observations, not
 permission to attempt delivery. A new framework version at the same structural
 helper location is accepted. The complete ordered built-in MCP launch-CWD suffix
 still requires its expected scripts and default home.
+Build 45005's measured local backend also passes the exact Boolean overrides
+`features.statsig_gates=true` and `features.secret_auth_storage=true`. These
+options preserve the existing default-domain and local process-chain checks;
+unknown overrides, remote/listen backends and custom data directories remain
+unsupported. An unsupported startup profile is reported separately from a
+configuration-domain failure.
+The exact 0.179 writer uses the existing schema2 hook-context and canonical
+completion readers. Its context qualification does not add retained-input or
+app-restart recovery qualification.
 Fresh idle delivery can use an unfamiliar writer without certifying its private
 history format. Known writers retain exact recipient/header validation and
 optional restart qualification. Retained-input recovery
